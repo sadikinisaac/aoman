@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <meta name="theme-color" content="#0f2027">
+    <title>🇴🇲 Oman Conservation Areas - Interactive Map</title>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Font Awesome 6 (free icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #0a0a1a;
+            color: #e0e0e0;
+            height: 100vh;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+        }
+
+        /* Mobile-first layout */
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        /* Header - compact for mobile */
+        .header {
+            background: linear-gradient(135deg, #0f2027, #203a43);
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            border-bottom: 2px solid #00d4ff;
+            z-index: 20;
+            flex-shrink: 0;
+        }
+
+        .header h1 {
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .header h1 i {
+            color: #00d4ff;
+            font-size: 1.2rem;
+        }
+
+        .header h1 span {
+            display: none;
+        }
+
+        .stats-badge {
+            background: rgba(0,212,255,0.15);
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            backdrop-filter: blur(4px);
+        }
+
+        /* Menu toggle button (mobile) */
+        .menu-toggle {
+            background: #00d4ff20;
+            border: none;
+            color: #00d4ff;
+            font-size: 1.3rem;
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: none;
+        }
+
+        /* Main content - flexible */
+        .main {
+            flex: 1;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Sidebar - slides in on mobile */
+        .sidebar {
+            width: 300px;
+            background: #0f0f1aee;
+            backdrop-filter: blur(10px);
+            border-right: 1px solid #2a2a3a;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            z-index: 15;
+            transition: transform 0.3s ease;
+            position: relative;
+        }
+
+        /* Map container */
+        .map-container {
+            flex: 1;
+            position: relative;
+            background: #1a1a2e;
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+
+        /* Sidebar sections */
+        .sidebar-section {
+            padding: 14px;
+            border-bottom: 1px solid #2a2a3a;
+        }
+
+        .sidebar-section h3 {
+            color: #00d4ff;
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .filter-group {
+            margin-bottom: 12px;
+        }
+
+        .filter-group label {
+            display: block;
+            font-size: 0.75rem;
+            color: #aaa;
+            margin-bottom: 4px;
+        }
+
+        select, input, .search-input {
+            width: 100%;
+            padding: 8px 10px;
+            background: #1e1e2e;
+            border: 1px solid #3a3a4a;
+            color: #eee;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-family: inherit;
+        }
+
+        select:focus, input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+
+        /* Areas list - scrollable */
+        .areas-list {
+            max-height: 280px;
+            overflow-y: auto;
+        }
+
+        .area-item {
+            background: #1a1a2a;
+            margin-bottom: 8px;
+            padding: 10px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .area-item:active {
+            transform: scale(0.98);
+        }
+
+        .area-item.active {
+            border-left-color: #00d4ff;
+            background: #1e2a3a;
+        }
+
+        .area-name {
+            font-weight: 600;
+            font-size: 0.85rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .area-type {
+            font-size: 0.65rem;
+            color: #00d4ff;
+            margin-top: 4px;
+        }
+
+        .badge-marine { background: #2196F320; color: #2196F3; padding: 2px 8px; border-radius: 12px; font-size: 0.6rem; }
+        .badge-mountain { background: #4CAF5020; color: #4CAF50; padding: 2px 8px; border-radius: 12px; font-size: 0.6rem; }
+        .badge-wetland { background: #FF980020; color: #FF9800; padding: 2px 8px; border-radius: 12px; font-size: 0.6rem; }
+        .badge-desert { background: #FFC10720; color: #FFC107; padding: 2px 8px; border-radius: 12px; font-size: 0.6rem; }
+
+        /* Chart container */
+        .chart-container {
+            margin-top: 10px;
+            height: 140px;
+        }
+
+        canvas {
+            max-height: 130px;
+            width: 100%;
+        }
+
+        /* Close button for mobile sidebar */
+        .close-sidebar {
+            display: none;
+            text-align: right;
+            padding: 10px;
+            background: #1a1a2a;
+            border-bottom: 1px solid #2a2a3a;
+        }
+
+        .close-sidebar button {
+            background: none;
+            border: none;
+            color: #ff6b6b;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+
+        /* Location button */
+        .locate-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 400;
+            background: #00d4ff;
+            border: none;
+            padding: 12px 14px;
+            border-radius: 50px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+            cursor: pointer;
+            font-size: 1rem;
+            color: #0f2027;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .locate-btn i {
+            font-size: 1rem;
+        }
+
+        /* Responsive: Mobile styles */
+        @media (max-width: 768px) {
+            .menu-toggle {
+                display: block;
+            }
+            
+            .sidebar {
+                position: absolute;
+                left: 0;
+                top: 0;
+                height: 100%;
+                transform: translateX(-100%);
+                z-index: 100;
+                width: 85%;
+                max-width: 320px;
+                background: #0f0f1af2;
+                backdrop-filter: blur(12px);
+            }
+            
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            
+            .close-sidebar {
+                display: block;
+            }
+            
+            .header h1 span {
+                display: inline;
+            }
+            
+            .stats-badge {
+                font-size: 0.65rem;
+            }
+            
+            .locate-btn {
+                bottom: 15px;
+                right: 15px;
+                padding: 10px 12px;
+                font-size: 0.8rem;
+            }
+        }
+
+        /* Tablet styles */
+        @media (min-width: 769px) and (max-width: 1024px) {
+            .sidebar {
+                width: 280px;
+            }
+            
+            .header h1 {
+                font-size: 1rem;
+            }
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1a1a2a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #00d4ff;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="header">
+        <button class="menu-toggle" id="menuToggle">
+            <i class="fas fa-bars"></i>
+        </button>
+        <h1>
+            <i class="fas fa-tree"></i>
+            Oman <span>Conservation</span> Areas
+        </h1>
+        <div class="stats-badge" id="statsBadge">
+            <i class="fas fa-map-marker-alt"></i> <span id="areaCount">0</span> reserves
+        </div>
+    </div>
+    
+    <div class="main">
+        <div class="sidebar" id="sidebar">
+            <div class="close-sidebar">
+                <button id="closeSidebar"><i class="fas fa-times"></i> Close</button>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3><i class="fas fa-filter"></i> Filters</h3>
+                <div class="filter-group">
+                    <label><i class="fas fa-tag"></i> Reserve Type</label>
+                    <select id="typeFilter">
+                        <option value="all">🌍 All Types</option>
+                        <option value="Marine Reserve">🌊 Marine Reserve</option>
+                        <option value="Mountain Reserve">⛰️ Mountain Reserve</option>
+                        <option value="Wetland">💧 Wetland / Mangrove</option>
+                        <option value="Desert Reserve">🏜️ Desert Reserve</option>
+                        <option value="Biosphere Reserve">🌿 UNESCO Biosphere</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label><i class="fas fa-search"></i> Search by Name</label>
+                    <input type="text" id="searchInput" placeholder="e.g., Daymaniyat, Samhan..." class="search-input">
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3><i class="fas fa-list"></i> Conservation Areas (<span id="listCount">0</span>)</h3>
+                <div class="areas-list" id="areasList">
+                    <div style="text-align:center; padding:20px;">Loading data...</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3><i class="fas fa-chart-pie"></i> By Type</h3>
+                <div class="chart-container">
+                    <canvas id="typeChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3><i class="fas fa-info-circle"></i> About</h3>
+                <p style="font-size:0.7rem; line-height:1.4; color:#aaa;">
+                    <i class="fas fa-map"></i> Conservation areas (Mahmiyat) of Oman.<br>
+                    Tap any marker or list item for details.<br>
+                    📍 Use location button to find reserves near you.
+                </p>
+            </div>
+        </div>
+        
+        <div class="map-container">
+            <div id="map"></div>
+            <button class="locate-btn" id="locateBtn">
+                <i class="fas fa-location-dot"></i> <span>Nearby</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================================
+    // OMAN CONSERVATION AREAS DATA
+    // (Expandable - you can add more from your Excel)
+    // ============================================================
+    const conservationAreas = [
+        { id: 1, name: "Daymaniyat Islands", lat: 23.8500, lng: 58.1333, type: "Marine Reserve", established: 1996, area_km2: 100, description: "Nesting site for hawksbill and green turtles. Rich coral reefs." },
+        { id: 2, name: "Jabal Samhan", lat: 17.1500, lng: 54.7500, type: "Mountain Reserve", established: 1997, area_km2: 4500, description: "Key refuge for Arabian Leopard. UNESCO Tentative List." },
+        { id: 3, name: "Qurm Nature Reserve", lat: 23.6167, lng: 58.4667, type: "Wetland", established: 1975, area_km2: 1.2, description: "Protected mangrove forest in Muscat." },
+        { id: 4, name: "Arabian Oryx Sanctuary", lat: 19.5000, lng: 57.0000, type: "Desert Reserve", established: 1994, area_km2: 27500, description: "Former UNESCO site. Key for Oryx reintroduction." },
+        { id: 5, name: "Al Jabal Al Akhdar", lat: 23.0833, lng: 57.3667, type: "Biosphere Reserve", established: 2025, area_km2: 4200, description: "UNESCO Biosphere Reserve. High-altitude juniper forests." },
+        { id: 6, name: "Al Sereen Nature Reserve", lat: 23.2000, lng: 57.8000, type: "Mountain Reserve", established: 2025, area_km2: 1500, description: "UNESCO Biosphere Reserve. Over 400 plant species." },
+        { id: 7, name: "Khawrs of Dhofar", lat: 17.0000, lng: 54.1333, type: "Wetland", established: 1998, area_km2: 120, description: "Lagoon system vital for migratory birds." },
+        { id: 8, name: "Masirah Island", lat: 20.5000, lng: 58.8000, type: "Marine Reserve", established: 2005, area_km2: 650, description: "Important sea turtle nesting beaches." },
+        { id: 9, name: "Jabal Qahwan", lat: 23.3500, lng: 56.9500, type: "Mountain Reserve", established: 2002, area_km2: 800, description: "Home to Arabian Tahr and wild goats." },
+        { id: 10, name: "Ras Al Hadd Turtle Reserve", lat: 22.5333, lng: 59.7833, type: "Marine Reserve", established: 1996, area_km2: 120, description: "One of world's largest green turtle nesting sites." }
+    ];
+
+    // Initialize map
+    const map = L.map('map').setView([21.5, 57.0], 7);
+    
+    // Add basemap (satellite + labels)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+        subdomains: 'abcd',
+        maxZoom: 18,
+        minZoom: 6
+    }).addTo(map);
+    
+    // Add satellite imagery option (optional, but nicer)
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+    });
+    
+    // Layer control
+    const baseMaps = {
+        "Street Map": L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }),
+        "Satellite": satellite
+    };
+    L.control.layers(baseMaps).addTo(map);
+    satellite.addTo(map); // default to satellite for conservation areas
+    
+    // Store markers
+    let markers = [];
+    let currentChart = null;
+    
+    // Helper: Get color for marker
+    function getMarkerColor(type) {
+        const colors = {
+            'Marine Reserve': '#2196F3',
+            'Mountain Reserve': '#4CAF50',
+            'Wetland': '#FF9800',
+            'Desert Reserve': '#FFC107',
+            'Biosphere Reserve': '#9C27B0'
+        };
+        return colors[type] || '#00d4ff';
+    }
+    
+    // Helper: Get badge class
+    function getBadgeClass(type) {
+        const map = {
+            'Marine Reserve': 'badge-marine',
+            'Mountain Reserve': 'badge-mountain',
+            'Wetland': 'badge-wetland',
+            'Desert Reserve': 'badge-desert',
+            'Biosphere Reserve': 'badge-desert'
+        };
+        return map[type] || 'badge-marine';
+    }
+    
+    // Load markers on map
+    function loadMarkers(areas) {
+        // Clear existing markers
+        markers.forEach(marker => map.removeLayer(marker));
+        markers = [];
+        
+        areas.forEach(area => {
+            const color = getMarkerColor(area.type);
+            
+            // Custom icon
+            const icon = L.divIcon({
+                html: `<div style="background:${color}; width:12px; height:12px; border-radius:50%; border:2px solid white; box-shadow:0 0 4px black;"></div>`,
+                iconSize: [12, 12],
+                className: 'custom-marker'
+            });
+            
+            const marker = L.marker([area.lat, area.lng], { icon: icon }).addTo(map);
+            
+            // Popup with detailed info
+            const popupContent = `
+                <div style="min-width:180px;">
+                    <h4 style="margin:0 0 5px; color:#00d4ff;">${area.name}</h4>
+                    <p style="margin:3px 0;"><strong>Type:</strong> ${area.type}</p>
+                    <p style="margin:3px 0;"><strong>Established:</strong> ${area.established}</p>
+                    <p style="margin:3px 0;"><strong>Area:</strong> ${area.area_km2.toLocaleString()} km²</p>
+                    <p style="margin:5px 0; font-size:0.85rem;">${area.description}</p>
+                    <hr style="margin:5px 0; border-color:#333;">
+                    <small>📍 ${area.lat.toFixed(4)}, ${area.lng.toFixed(4)}</small>
+                </div>
+            `;
+            marker.bindPopup(popupContent);
+            
+            marker.on('click', () => {
+                highlightAreaInList(area.id);
+            });
+            
+            markers.push({ marker, data: area });
+        });
+    }
+    
+    // Highlight area in list
+    function highlightAreaInList(id) {
+        document.querySelectorAll('.area-item').forEach(el => {
+            el.classList.remove('active');
+            if (el.dataset.id == id) {
+                el.classList.add('active');
+                el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        });
+    }
+    
+    // Render areas list
+    function renderAreasList(areas) {
+        const container = document.getElementById('areasList');
+        document.getElementById('listCount').innerText = areas.length;
+        
+        if (areas.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding:20px;">No matching areas</div>';
+            return;
+        }
+        
+        container.innerHTML = areas.map(area => `
+            <div class="area-item" data-id="${area.id}">
+                <div class="area-name">
+                    <span><i class="fas fa-map-pin" style="color:${getMarkerColor(area.type)}"></i> ${area.name}</span>
+                    <span class="${getBadgeClass(area.type)}">${area.type === 'Biosphere Reserve' ? '🌿 UNESCO' : area.type.split(' ')[0]}</span>
+                </div>
+                <div class="area-type">📅 ${area.established} • ${area.area_km2} km²</div>
+            </div>
+        `).join('');
+        
+        // Add click events
+        document.querySelectorAll('.area-item').forEach(el => {
+            el.addEventListener('click', () => {
+                const id = parseInt(el.dataset.id);
+                const area = areas.find(a => a.id === id);
+                if (area) {
+                    map.setView([area.lat, area.lng], 12);
+                    const markerObj = markers.find(m => m.data.id === id);
+                    if (markerObj) {
+                        markerObj.marker.openPopup();
+                    }
+                    highlightAreaInList(id);
+                }
+            });
+        });
+    }
+    
+    // Update statistics chart
+    function updateChart(areas) {
+        const typeCount = {};
+        areas.forEach(area => {
+            typeCount[area.type] = (typeCount[area.type] || 0) + 1;
+        });
+        
+        const ctx = document.getElementById('typeChart').getContext('2d');
+        if (currentChart) currentChart.destroy();
+        
+        currentChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(typeCount),
+                datasets: [{
+                    data: Object.values(typeCount),
+                    backgroundColor: ['#2196F3', '#4CAF50', '#FF9800', '#FFC107', '#9C27B0'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#ccc', font: { size: 10 } } }
+                }
+            }
+        });
+    }
+    
+    // Filter and update everything
+    let currentFiltered = [...conservationAreas];
+    
+    function applyFilters() {
+        const type = document.getElementById('typeFilter').value;
+        const search = document.getElementById('searchInput').value.toLowerCase();
+        
+        currentFiltered = conservationAreas.filter(area => {
+            if (type !== 'all' && area.type !== type) return false;
+            if (search && !area.name.toLowerCase().includes(search)) return false;
+            return true;
+        });
+        
+        // Update UI
+        document.getElementById('areaCount').innerText = currentFiltered.length;
+        renderAreasList(currentFiltered);
+        loadMarkers(currentFiltered);
+        updateChart(currentFiltered);
+        
+        // If no results, zoom to Oman still
+        if (currentFiltered.length === 0) {
+            map.setView([21.5, 57.0], 7);
+        } else {
+            // Optionally fit bounds to filtered markers
+            const bounds = [];
+            currentFiltered.forEach(area => {
+                bounds.push([area.lat, area.lng]);
+            });
+            if (bounds.length > 0) {
+                const group = L.latLngBounds(bounds);
+                map.fitBounds(group, { padding: [30, 30] });
+            }
+        }
+    }
+    
+    // Location button - find nearby reserves
+    function findNearbyReserves(lat, lng, radiusKm = 100) {
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+        
+        const nearby = conservationAreas.filter(area => {
+            const dist = calculateDistance(lat, lng, area.lat, area.lng);
+            area.distance = dist;
+            return dist <= radiusKm;
+        }).sort((a,b) => a.distance - b.distance);
+        
+        if (nearby.length > 0) {
+            let msg = `📍 ${nearby.length} reserves within ${radiusKm}km:\n`;
+            nearby.slice(0, 5).forEach(a => {
+                msg += `• ${a.name} (${a.distance.toFixed(1)} km)\n`;
+            });
+            alert(msg);
+            // Filter to show nearby
+            document.getElementById('typeFilter').value = 'all';
+            document.getElementById('searchInput').value = '';
+            currentFiltered = nearby;
+            renderAreasList(currentFiltered);
+            loadMarkers(currentFiltered);
+            updateChart(currentFiltered);
+            const bounds = nearby.map(a => [a.lat, a.lng]);
+            if (bounds.length) map.fitBounds(L.latLngBounds(bounds), { padding: [50, 50] });
+        } else {
+            alert(`No conservation areas within ${radiusKm}km of your location.`);
+        }
+    }
+    
+    // Geolocation
+    document.getElementById('locateBtn').addEventListener('click', () => {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const { latitude, longitude } = position.coords;
+                    map.setView([latitude, longitude], 12);
+                    L.marker([latitude, longitude], {
+                        icon: L.divIcon({ html: '<i class="fas fa-user" style="color:#ff4444; font-size:20px;"></i>', iconSize: [20,20] })
+                    }).addTo(map).bindPopup('Your location').openPopup();
+                    findNearbyReserves(latitude, longitude, 100);
+                },
+                () => alert('Unable to get your location. Please enable GPS.')
+            );
+        } else {
+            alert('Geolocation not supported by your browser.');
+        }
+    });
+    
+    // Event listeners for filters
+    document.getElementById('typeFilter').addEventListener('change', applyFilters);
+    document.getElementById('searchInput').addEventListener('input', applyFilters);
+    
+    // Mobile sidebar toggle
+    const sidebar = document.getElementById('sidebar');
+    const menuToggle = document.getElementById('menuToggle');
+    const closeSidebar = document.getElementById('closeSidebar');
+    
+    function openSidebar() { sidebar.classList.add('open'); }
+    function closeSidebarFunc() { sidebar.classList.remove('open'); }
+    
+    menuToggle.addEventListener('click', openSidebar);
+    if (closeSidebar) closeSidebar.addEventListener('click', closeSidebarFunc);
+    
+    // Close sidebar on map click (mobile only)
+    map.on('click', () => {
+        if (window.innerWidth <= 768) {
+            closeSidebarFunc();
+        }
+    });
+    
+    // Initialize everything
+    applyFilters();
+    
+    // Add scale bar
+    L.control.scale({ metric: true, imperial: false, position: 'bottomleft' }).addTo(map);
+    
+    console.log(`✅ Map ready | ${conservationAreas.length} conservation areas loaded`);
+</script>
+</body>
+</html>
